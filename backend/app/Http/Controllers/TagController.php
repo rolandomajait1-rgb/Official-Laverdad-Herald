@@ -54,7 +54,18 @@ class TagController extends Controller
 
     public function show(Tag $tag)
     {
-        return view('tags.show', compact('tag'));
+        $articles = \App\Models\Article::published()
+            ->with(['author.user:id,name', 'categories'])
+            ->whereHas('tags', function ($query) use ($tag) {
+                $query->where('tags.id', $tag->id);
+            })
+            ->latest('published_at')
+            ->paginate(20);
+
+        return response()->json([
+            'tag' => $tag->only(['id', 'name', 'slug']),
+            'articles' => $articles,
+        ]);
     }
 
     // Public-facing: view tag by slug
@@ -65,7 +76,7 @@ class TagController extends Controller
             ->whereHas('tags', function ($query) use ($tag) {
                 $query->where('tags.id', $tag->id);
             })
-            ->with('author.user', 'categories')
+            ->with(['author.user:id,name', 'categories'])
             ->latest('published_at')
             ->paginate(10);
 
@@ -99,7 +110,7 @@ class TagController extends Controller
             'new_values' => $tag->toArray(),
         ]);
 
-        return redirect()->route('tags.index')->with('success', 'Tag updated successfully.');
+        return response()->json($tag);
     }
 
     public function destroy(Tag $tag)
@@ -116,6 +127,6 @@ class TagController extends Controller
             'old_values' => $oldValues,
         ]);
 
-        return redirect()->route('tags.index')->with('success', 'Tag deleted successfully.');
+        return response()->json(['message' => 'Tag deleted successfully']);
     }
 }

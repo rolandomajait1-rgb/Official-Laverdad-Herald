@@ -23,10 +23,7 @@ return [
         env('FRONTEND_URL', 'http://localhost:5173'),
     ],
 
-    // Allow preview/deployed Vercel subdomains via pattern
-    'allowed_origins_patterns' => [
-        '/^https?:\/\/.*\.vercel\.app$/',
-    ],
+    'allowed_origins_patterns' => [],
 
     'allowed_methods' => ['*'],
 

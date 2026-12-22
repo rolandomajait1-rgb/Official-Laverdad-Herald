@@ -14,18 +14,19 @@ class TeamMemberController extends Controller
 
     public function update(Request $request)
     {
-        $request->validate([
+        $validated = $request->validate([
+            'id' => 'sometimes|integer|exists:team_members,id',
             'name' => 'required|string|max:255',
             'role' => 'required|string|max:255',
-            'image' => 'nullable|string',
+            'image' => 'nullable|string|max:2048',
         ]);
 
         $member = TeamMember::updateOrCreate(
-            ['id' => $request->id],
+            ['id' => $validated['id'] ?? null],
             [
-                'name' => $request->name,
-                'role' => $request->role,
-                'image' => $request->image,
+                'name' => $validated['name'],
+                'role' => $validated['role'],
+                'image' => $validated['image'] ?? null,
             ]
         );
 

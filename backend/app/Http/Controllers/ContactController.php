@@ -10,8 +10,8 @@ class ContactController extends Controller
     public function sendFeedback(Request $request)
     {
         $request->validate([
-            'feedback' => 'required|string',
-            'email' => 'required|email',
+            'feedback' => 'required|string|max:5000',
+            'email' => 'required|email|max:254',
         ]);
 
         Mail::raw(
@@ -22,19 +22,16 @@ class ContactController extends Controller
             }
         );
 
-        return response()->json(['message' => 'Feedback received successfully'])
-            ->header('Access-Control-Allow-Origin', 'http://localhost:5173')
-            ->header('Access-Control-Allow-Methods', 'POST, OPTIONS')
-            ->header('Access-Control-Allow-Headers', 'Content-Type');
+        return response()->json(['message' => 'Feedback received successfully']);
     }
 
     public function requestCoverage(Request $request)
     {
         $request->validate([
-            'eventName' => 'required|string',
+            'eventName' => 'required|string|max:255',
             'date' => 'required|date',
-            'description' => 'required|string',
-            'contactEmail' => 'required|email',
+            'description' => 'required|string|max:10000',
+            'contactEmail' => 'required|email|max:254',
         ]);
 
         Mail::raw(
@@ -45,20 +42,23 @@ class ContactController extends Controller
             }
         );
 
-        return response()->json(['message' => 'Coverage request received successfully'])
-            ->header('Access-Control-Allow-Origin', 'http://localhost:5173')
-            ->header('Access-Control-Allow-Methods', 'POST, OPTIONS')
-            ->header('Access-Control-Allow-Headers', 'Content-Type');
+        return response()->json(['message' => 'Coverage request received successfully']);
     }
 
     public function joinHerald(Request $request)
     {
         $request->validate([
-            'name' => 'required|string',
-            'course' => 'required|string',
-            'gender' => 'required|string',
-            'pubName' => 'required|string',
-            'specificPosition' => 'required|string',
+            'name' => 'required|string|max:255',
+            'course' => 'required|string|max:255',
+            'gender' => 'required|string|max:80',
+            'pubName' => 'required|string|max:255',
+            'specificPosition' => 'required|string|max:255',
+            'classifications' => 'sometimes|array|max:20',
+            'classifications.*' => 'boolean',
+            'pubOption' => 'sometimes|array|max:20',
+            'pubOption.*' => 'boolean',
+            'designations' => 'sometimes|array|max:20',
+            'designations.*' => 'boolean',
         ]);
 
         $classifications = json_encode($request->classifications ?? []);
@@ -82,16 +82,13 @@ class ContactController extends Controller
                 ->subject('Membership Application - La Verdad Herald');
         });
 
-        return response()->json(['message' => 'Application submitted successfully'])
-            ->header('Access-Control-Allow-Origin', 'http://localhost:5173')
-            ->header('Access-Control-Allow-Methods', 'POST, OPTIONS')
-            ->header('Access-Control-Allow-Headers', 'Content-Type');
+        return response()->json(['message' => 'Application submitted successfully']);
     }
 
     public function subscribe(Request $request)
     {
         $request->validate([
-            'email' => 'required|email',
+            'email' => 'required|email|max:254',
             'name' => 'nullable|string|max:255',
         ]);
 
@@ -103,9 +100,6 @@ class ContactController extends Controller
 
         return response()->json([
             'message' => $result['message'],
-        ], $result['success'] ? 200 : 400)
-            ->header('Access-Control-Allow-Origin', 'http://localhost:5173')
-            ->header('Access-Control-Allow-Methods', 'POST, OPTIONS')
-            ->header('Access-Control-Allow-Headers', 'Content-Type');
+        ], $result['success'] ? 200 : 400);
     }
 }

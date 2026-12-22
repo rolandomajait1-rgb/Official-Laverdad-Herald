@@ -20,6 +20,10 @@ class Subscriber extends Model
         'preferences',
     ];
 
+    protected $hidden = [
+        'unsubscribe_token',
+    ];
+
     protected $casts = [
         'subscribed_at' => 'datetime',
         'unsubscribed_at' => 'datetime',

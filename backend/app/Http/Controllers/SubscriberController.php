@@ -36,16 +36,17 @@ class SubscriberController extends Controller
 
     public function store(Request $request)
     {
-        $request->validate([
+        $validated = $request->validate([
             'email' => 'required|email|unique:subscribers',
             'name' => 'nullable|string|max:255',
         ]);
 
-        $data = $request->all();
-        $data['status'] = 'active';
-        $data['subscribed_at'] = now();
-
-        $subscriber = Subscriber::create($data);
+        $subscriber = Subscriber::create([
+            'email' => $validated['email'],
+            'name' => $validated['name'] ?? null,
+            'status' => 'active',
+            'subscribed_at' => now(),
+        ]);
 
         Log::create([
             'user_id' => Auth::id(),
@@ -55,12 +56,12 @@ class SubscriberController extends Controller
             'new_values' => $subscriber->toArray(),
         ]);
 
-        return redirect()->route('subscribers.index')->with('success', 'Subscriber created successfully.');
+        return response()->json($subscriber, 201);
     }
 
     public function show(Subscriber $subscriber)
     {
-        return view('subscribers.show', compact('subscriber'));
+        return response()->json($subscriber);
     }
 
     public function edit(Subscriber $subscriber)
@@ -70,7 +71,7 @@ class SubscriberController extends Controller
 
     public function update(Request $request, Subscriber $subscriber)
     {
-        $request->validate([
+        $validated = $request->validate([
             'email' => 'required|email|unique:subscribers,email,'.$subscriber->id,
             'name' => 'nullable|string|max:255',
             'status' => 'in:active,inactive,unsubscribed',
@@ -78,7 +79,7 @@ class SubscriberController extends Controller
 
         $oldValues = $subscriber->toArray();
 
-        $subscriber->update($request->all());
+        $subscriber->update($validated);
 
         Log::create([
             'user_id' => Auth::id(),
@@ -89,7 +90,7 @@ class SubscriberController extends Controller
             'new_values' => $subscriber->toArray(),
         ]);
 
-        return redirect()->route('subscribers.index')->with('success', 'Subscriber updated successfully.');
+        return response()->json($subscriber);
     }
 
     public function destroy(Subscriber $subscriber)
@@ -106,7 +107,7 @@ class SubscriberController extends Controller
             'old_values' => $oldValues,
         ]);
 
-        return redirect()->route('subscribers.index')->with('success', 'Subscriber deleted successfully.');
+        return response()->noContent();
     }
 
     // Public-facing: subscribe via homepage/footer
