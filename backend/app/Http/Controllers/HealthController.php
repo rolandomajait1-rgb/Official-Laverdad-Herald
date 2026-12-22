@@ -30,22 +30,4 @@ class HealthController extends Controller
             ], 503);
         }
     }
-
-    /**
-     * Check email configuration (for debugging)
-     */
-    public function checkConfig()
-    {
-        return response()->json([
-            'queue_connection' => config('queue.default'),
-            'mail_mailer' => config('mail.default'),
-            'mail_url_set' => filled(env('MAIL_URL')),
-            'mail_host' => config('mail.mailers.smtp.host'),
-            'mail_port' => config('mail.mailers.smtp.port'),
-            'mail_encryption' => config('mail.mailers.smtp.encryption'),
-            'mail_username' => config('mail.mailers.smtp.username'),
-            'mail_from' => config('mail.from.address'),
-            'app_env' => config('app.env'),
-        ]);
-    }
 }

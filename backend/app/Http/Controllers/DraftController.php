@@ -2,28 +2,30 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Helpers\CorsHelper;
 use App\Models\Draft;
 use App\Models\Log;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 class DraftController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        if (Auth::user()->isAdmin()) {
-            $drafts = Draft::with('author.user')->paginate(10);
+        $user = $request->user();
+        $query = Draft::with(['author.user:id,name']);
+
+        if ($user->isAdmin() || $user->isModerator()) {
+            // Staff can review all drafts.
+        } elseif ($user->role === User::ROLE_AUTHOR && $user->author) {
+            $query->where('author_id', $user->author->id);
         } else {
-            $drafts = Draft::with('author.user')->where('author_id', Auth::user()->author->id)->paginate(10);
+            return response()->json(['message' => 'Forbidden'], 403);
         }
 
-        return CorsHelper::addHeaders(response()->json($drafts));
-    }
+        $perPage = min(max((int) $request->query('per_page', 10), 1), 100);
 
-    public function create()
-    {
-        return view('drafts.create');
+        return response()->json($query->latest()->paginate($perPage));
     }
 
     public function store(Request $request)
@@ -33,10 +35,15 @@ class DraftController extends Controller
             'content' => 'required|string',
         ]);
 
+        $author = $request->user()->author;
+        if ($request->user()->role !== User::ROLE_AUTHOR || ! $author) {
+            return response()->json(['message' => 'An author profile is required to create drafts'], 403);
+        }
+
         $draft = Draft::create([
             'title' => $validated['title'],
             'content' => $validated['content'],
-            'author_id' => Auth::user()->author->id,
+            'author_id' => $author->id,
         ]);
 
         Log::create([
@@ -47,29 +54,26 @@ class DraftController extends Controller
             'new_values' => $draft->toArray(),
         ]);
 
-        return redirect()->route('drafts.index')->with('success', 'Draft created successfully.');
+        return response()->json($draft->load(['author.user:id,name']), 201);
     }
 
     public function show(Draft $draft)
     {
-        return view('drafts.show', compact('draft'));
-    }
+        $this->authorizeDraft($draft);
 
-    public function edit(Draft $draft)
-    {
-        return view('drafts.edit', compact('draft'));
+        return response()->json($draft->load(['author.user:id,name']));
     }
 
     public function update(Request $request, Draft $draft)
     {
-        $request->validate([
+        $this->authorizeDraft($draft);
+        $validated = $request->validate([
             'title' => 'required|string|max:255',
             'content' => 'required|string',
         ]);
 
         $oldValues = $draft->toArray();
-
-        $draft->update($request->all());
+        $draft->update($validated);
 
         Log::create([
             'user_id' => Auth::id(),
@@ -80,13 +84,13 @@ class DraftController extends Controller
             'new_values' => $draft->toArray(),
         ]);
 
-        return redirect()->route('drafts.index')->with('success', 'Draft updated successfully.');
+        return response()->json($draft->load(['author.user:id,name']));
     }
 
     public function destroy(Draft $draft)
     {
+        $this->authorizeDraft($draft);
         $oldValues = $draft->toArray();
-
         $draft->delete();
 
         Log::create([
@@ -97,6 +101,16 @@ class DraftController extends Controller
             'old_values' => $oldValues,
         ]);
 
-        return redirect()->route('drafts.index')->with('success', 'Draft deleted successfully.');
+        return response()->json(['message' => 'Draft deleted successfully']);
+    }
+
+    private function authorizeDraft(Draft $draft): void
+    {
+        $user = request()->user();
+        $isStaff = $user->isAdmin() || $user->isModerator();
+        $isOwner = $user->role === User::ROLE_AUTHOR
+            && $user->author?->id === $draft->author_id;
+
+        abort_unless($isStaff || $isOwner, 403);
     }
 }

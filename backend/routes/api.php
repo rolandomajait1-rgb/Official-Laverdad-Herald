@@ -18,7 +18,6 @@ use Illuminate\Support\Facades\Route;
 
 // Health Check Endpoint (for uptime monitoring)
 Route::get('/health', [HealthController::class, 'check']);
-Route::get('/config-check', [HealthController::class, 'checkConfig']);
 
 // Team Members Routes
 Route::get('/team-members', [TeamMemberController::class, 'index']);
@@ -67,7 +66,7 @@ Route::get('/tags', [TagController::class, 'index'])->middleware('cache.headers:
 Route::get('/tags/{tag}', [TagController::class, 'show'])->middleware('cache.headers:public;max_age=300');
 
 // Protected Logs (moved to auth)
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'role:admin'])->group(function () {
     Route::get('/logs', [LogController::class, 'index']);
     Route::get('/logs/{log}', [LogController::class, 'show']);
 });
@@ -131,13 +130,13 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::apiResource('staff', StaffController::class);
     });
 
-    // Moderator Routes
-    Route::middleware(['role:moderator'])->group(function () {
+    // Moderator and author shared draft operations, with ownership enforced in the controller.
+    Route::middleware(['role:moderator,author'])->group(function () {
         Route::apiResource('drafts', DraftController::class)->except(['store']);
     });
 
-    // Author Routes
+    // Only authors can create their own drafts.
     Route::middleware(['role:author'])->group(function () {
-        Route::apiResource('drafts', DraftController::class)->only(['index', 'show', 'store', 'update', 'destroy']);
+        Route::post('/drafts', [DraftController::class, 'store']);
     });
 });
