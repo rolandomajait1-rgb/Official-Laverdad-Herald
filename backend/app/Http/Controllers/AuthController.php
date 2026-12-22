@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
+use Laravel\Sanctum\PersonalAccessToken;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 class AuthController extends Controller
@@ -75,7 +76,12 @@ class AuthController extends Controller
             ], 403);
         }
 
-        $token = $user->createToken('auth_token')->plainTextToken;
+        $tokenLifetimeDays = $request->boolean('remember') ? 30 : 7;
+        $token = $user->createToken(
+            'auth_token',
+            ['*'],
+            now()->addDays($tokenLifetimeDays)
+        )->plainTextToken;
 
         return response()->json(['token' => $token, 'role' => $user->role, 'user' => $user]);
     }
@@ -147,6 +153,13 @@ class AuthController extends Controller
 
             if (! $result['success']) {
                 return response()->json(['message' => $result['message']], 400);
+            }
+
+            $currentToken = $request->user()->currentAccessToken();
+            if ($currentToken instanceof PersonalAccessToken) {
+                $request->user()->tokens()->where('id', '!=', $currentToken->getKey())->delete();
+            } else {
+                $request->user()->tokens()->delete();
             }
 
             return response()->json(['message' => $result['message']]);
@@ -257,7 +270,7 @@ class AuthController extends Controller
             return 'Registration is temporarily unavailable because verification email could not be sent. Please try again shortly.';
         }
 
-        return 'Registration failed: ' . $exception->getMessage();
+        return 'Registration failed. Please try again later.';
     }
 
     private function registrationFailureStatusCode(\Throwable $exception): int

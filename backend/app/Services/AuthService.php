@@ -29,7 +29,7 @@ class AuthService
      *
      * @throws \Exception
      */
-    public function createUserWithVerification(array $data): User
+    public function createUserWithVerification(array $data, string $role = User::ROLE_USER): User
     {
         DB::beginTransaction();
         try {
@@ -38,7 +38,7 @@ class AuthService
                 'name' => $data['name'],
                 'email' => $data['email'],
                 'password' => Hash::make($data['password']),
-                'role' => 'user',
+                'role' => $role,
             ]);
 
             // Generate verification token

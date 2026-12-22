@@ -46,7 +46,8 @@ return [
     |
     */
 
-    'expiration' => null,
+    // The per-token expiry is seven or thirty days; this is the maximum token lifetime.
+    'expiration' => (int) env('SANCTUM_EXPIRATION', 43200),
 
     /*
     |--------------------------------------------------------------------------
