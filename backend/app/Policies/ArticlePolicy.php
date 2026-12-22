@@ -11,6 +11,21 @@ class ArticlePolicy
     use HandlesAuthorization;
 
     /**
+     * Published articles are readable by any authenticated user. Private articles
+     * are readable only by staff or their owning author.
+     */
+    public function view(User $user, Article $article): bool
+    {
+        if ($article->status === 'published' || $user->isAdmin() || $user->isModerator()) {
+            return true;
+        }
+
+        return $user->hasRole(User::ROLE_AUTHOR)
+            && $article->author
+            && $article->author->user_id === $user->id;
+    }
+
+    /**
      * Determine whether the user can update the model.
      *
      * @return \Illuminate\Auth\Access\Response|bool
@@ -28,7 +43,9 @@ class ArticlePolicy
         }
 
         // Users with author records can update their own articles
-        if ($article->author && $article->author->user_id === $user->id) {
+        if ($user->hasRole(User::ROLE_AUTHOR)
+            && $article->author
+            && $article->author->user_id === $user->id) {
             return true;
         }
 
@@ -42,6 +59,7 @@ class ArticlePolicy
      */
     public function delete(User $user, Article $article)
     {
-        return $user->isAdmin();
+        return $user->isAdmin()
+            || ($user->isModerator() && $article->status === 'draft');
     }
 }

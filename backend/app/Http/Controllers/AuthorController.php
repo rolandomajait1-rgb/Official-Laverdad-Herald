@@ -73,7 +73,7 @@ class AuthorController extends Controller
         $author = Author::where('user_id', $userId)->firstOrFail();
         $articles = \App\Models\Article::published()
             ->where('author_id', $author->id)
-            ->with('author.user', 'categories', 'tags')
+            ->with(['author.user:id,name', 'categories', 'tags'])
             ->latest('published_at')
             ->paginate(10);
 
@@ -181,11 +181,7 @@ class AuthorController extends Controller
 
     public function publicAuthorsByName(Request $request, $authorName)
     {
-        \Illuminate\Support\Facades\Log::info('Looking for author/user: '.$authorName);
-
-        $user = \App\Models\User::where('name', $authorName)
-            ->orWhere('email', $authorName)
-            ->first();
+        $user = \App\Models\User::where('name', $authorName)->first();
 
         if (! $user) {
             return response()->json(['message' => 'Author not found'], 404);
@@ -199,9 +195,10 @@ class AuthorController extends Controller
         $page = max(1, (int) $request->get('page', 1));
         $perPage = min(50, max(10, (int) $request->get('per_page', 20)));
 
-        $articles = \App\Models\Article::with('author.user', 'categories')
+        $articles = \App\Models\Article::published()
+            ->with(['author.user:id,name', 'categories'])
             ->where('author_id', $author->id)
-            ->latest('created_at')
+            ->latest('published_at')
             ->paginate($perPage, ['*'], 'page', $page);
 
         $formattedArticles = $articles->map(function ($article) {
@@ -215,7 +212,6 @@ class AuthorController extends Controller
                 'author' => $article->author->name,
                 'created_at' => $article->created_at,
                 'slug' => $article->slug,
-                'status' => $article->status,
             ];
         });
 

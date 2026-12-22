@@ -16,6 +16,8 @@ class User extends Authenticatable implements MustVerifyEmail
 
     public const ROLE_MODERATOR = 'moderator';
 
+    public const ROLE_AUTHOR = 'author';
+
     use HasApiTokens, HasFactory, Notifiable;
 
     protected $fillable = [

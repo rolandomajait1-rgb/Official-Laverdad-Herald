@@ -86,7 +86,7 @@ class CategoryController extends Controller
     {
         $category = Category::where('slug', $slug)->firstOrFail();
         $articles = \App\Models\Article::published()
-            ->with('author.user', 'categories', 'tags')
+            ->with(['author.user:id,name', 'categories', 'tags'])
             ->whereHas('categories', function ($q) use ($category) {
                 $q->where('categories.id', $category->id);
             })
@@ -156,9 +156,10 @@ class CategoryController extends Controller
     public function getArticlesByCategory($category)
     {
         $articles = \App\Models\Article::published()
-            ->with('author.user', 'categories')
+            ->with(['author.user:id,name', 'categories'])
             ->whereHas('categories', function ($q) use ($category) {
-                $q->where('name', 'ILIKE', $category);
+                $operator = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql' ? 'ILIKE' : 'LIKE';
+                $q->where('name', $operator, $category);
             })
             ->latest('published_at')
             ->take(12)

@@ -25,7 +25,12 @@ class ArticleController extends Controller
 
     public function index(Request $request)
     {
-        $query = Article::with('author.user', 'categories', 'tags')
+        $requestedStatus = $request->query('status');
+        if ($requestedStatus !== null && ! in_array($requestedStatus, ['draft', 'published', 'archived'], true)) {
+            return response()->json(['message' => 'Invalid article status'], 422);
+        }
+
+        $query = Article::with(['author.user:id,name', 'categories', 'tags'])
             ->withCount(['interactions as likes_count' => function ($query) {
                 $query->where('type', 'liked');
             }])
@@ -33,26 +38,27 @@ class ArticleController extends Controller
                 $query->where('user_id', Auth::id())->where('type', 'liked');
             }]);
 
-        // Filter by status if provided
-        if ($request->has('status') && $request->status) {
-            // Require authentication for draft articles
-            if ($request->status === 'draft') {
-                $user = Auth::user();
-                if (! $user || ! $user->isAdmin()) {
-                    return response()->json(['error' => 'Admin access required for drafts'], 403);
-                }
+        if ($requestedStatus && $requestedStatus !== 'published') {
+            $user = $request->user();
+            if ($user->isAdmin() || $user->isModerator()) {
+                $query->where('status', $requestedStatus);
+            } elseif ($user->role === User::ROLE_AUTHOR && $user->author) {
+                $query->where('status', $requestedStatus)
+                    ->where('author_id', $user->author->id);
+            } else {
+                return response()->json(['error' => 'Access denied for unpublished articles'], 403);
             }
-            $query->where('status', $request->status);
         } else {
             $query->published();
         }
 
-        $query->latest($request->status === 'draft' ? 'created_at' : 'published_at');
+        $query->latest($requestedStatus === 'draft' ? 'created_at' : 'published_at');
 
         // Filter by category if provided
         if ($request->has('category') && $request->category) {
             $query->whereHas('categories', function ($q) use ($request) {
-                $q->where('name', 'ILIKE', $request->category);
+                $operator = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql' ? 'ILIKE' : 'LIKE';
+                $q->where('name', $operator, $request->category);
             });
         }
 
@@ -73,7 +79,7 @@ class ArticleController extends Controller
         $limit = min(max((int) $request->get('limit', 10), 1), 100);
 
         $articles = Article::published()
-            ->with('author.user', 'categories', 'tags')
+            ->with(['author.user:id,name', 'categories', 'tags'])
             ->withCount(['interactions as likes_count' => function ($query) {
                 $query->where('type', 'liked');
             }])
@@ -110,7 +116,7 @@ class ArticleController extends Controller
         }
 
         $articles = Article::published()
-            ->with('author.user', 'categories')
+            ->with(['author.user:id,name', 'categories'])
             ->where(function ($q) use ($query) {
                 $driver = \Illuminate\Support\Facades\DB::connection()->getDriverName();
                 $like = $driver === 'pgsql' ? 'ILIKE' : 'LIKE';
@@ -135,7 +141,7 @@ class ArticleController extends Controller
     public function publicBySlug($slug)
     {
         $article = Article::published()
-            ->with('author.user', 'categories', 'tags')
+            ->with(['author.user:id,name', 'categories', 'tags'])
             ->where('slug', $slug)
             ->firstOrFail();
 
@@ -144,7 +150,9 @@ class ArticleController extends Controller
 
     public function publicById($id)
     {
-        $article = Article::with('author.user', 'categories', 'tags')->find($id);
+        $article = Article::published()
+            ->with(['author.user:id,name', 'categories', 'tags'])
+            ->find($id);
         if (! $article) {
             return response()->json(['message' => 'Article not found'], 404);
         }
@@ -155,10 +163,10 @@ class ArticleController extends Controller
     public function latestArticles()
     {
         // Use a new cache key to avoid pulling the old bloated cache from the database
-        $articles = \Illuminate\Support\Facades\Cache::remember('latest_articles_optimized', 300, function () {
+        $articles = \Illuminate\Support\Facades\Cache::remember('latest_articles_optimized_v2', 300, function () {
             return Article::published()
                 ->select('id', 'title', 'slug', 'excerpt', 'featured_image', 'published_at', 'author_id')
-                ->with('author.user', 'categories')
+                ->with(['author.user:id,name', 'categories'])
                 ->latest('published_at')
                 ->take(6)
                 ->get();
@@ -185,12 +193,13 @@ class ArticleController extends Controller
             'tags.*' => 'string',
             'featured_image' => 'nullable|image|mimes:jpeg,png,jpg|max:5120',
             'author_name' => 'required|string',
+            'status' => 'nullable|in:draft,published,archived',
         ]);
 
-        // Admin creates articles and assigns to authors
+        // Admins and moderators can create articles.
         $user = Auth::user();
-        if (! $user || ! $user->isAdmin()) {
-            return response()->json(['error' => 'Admin access required'], 403);
+        if (! $user || (! $user->isAdmin() && ! $user->isModerator())) {
+            return response()->json(['error' => 'Staff access required'], 403);
         }
 
         // Find or create author by name
@@ -200,13 +209,7 @@ class ArticleController extends Controller
             return response()->json(['error' => 'Author user not found'], 404);
         }
 
-        // Find or create author profile
-        $author = Author::firstOrCreate(
-            ['user_id' => $authorUser->id],
-            ['bio' => ''] // Default empty bio
-        );
-
-        return \Illuminate\Support\Facades\DB::transaction(function () use ($request, $validated, $author) {
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($request, $validated, $authorUser) {
             $imagePath = null;
             if ($request->hasFile('featured_image')) {
                 try {
@@ -218,6 +221,14 @@ class ArticleController extends Controller
                     // Bubble up the exception to return a specific 422 error to the user
                     return response()->json(['error' => 'Featured image failed to upload to Cloudinary. Please try again.'], 422);
                 }
+            }
+
+            $author = Author::firstOrCreate(
+                ['user_id' => $authorUser->id],
+                ['bio' => '']
+            );
+            if (! $authorUser->isAdmin() && ! $authorUser->isModerator()) {
+                $authorUser->update(['role' => User::ROLE_AUTHOR]);
             }
 
             // Slug generation is handled automatically by the Article Model's boot method
@@ -247,15 +258,17 @@ class ArticleController extends Controller
                 $article->tags()->sync($tagIds);
             }
 
-            return response()->json($article->load('author.user', 'categories', 'tags'), 201);
+            return response()->json($article->load(['author.user:id,name', 'categories', 'tags']), 201);
         });
     }
 
     public function show(Article $article)
     {
+        $this->authorize('view', $article);
+
         try {
             if (request()->wantsJson()) {
-                $article->load(['author.user', 'categories', 'tags']);
+                $article->load(['author.user:id,name', 'categories', 'tags']);
                 $article->loadCount(['interactions as likes_count' => function ($query) {
                     $query->where('type', 'liked');
                 }]);
@@ -272,7 +285,7 @@ class ArticleController extends Controller
         } catch (\Exception $e) {
             Log::error('Error in ArticleController@show: '.$e->getMessage());
 
-            return response()->json(['error' => 'Failed to load article: '.$e->getMessage()], 500);
+            return response()->json(['error' => 'Failed to load article'], 500);
         }
     }
 
@@ -280,7 +293,7 @@ class ArticleController extends Controller
     public function publicShow(string $slug)
     {
         $article = Article::published()
-            ->with('author.user', 'categories', 'tags')
+            ->with(['author.user:id,name', 'categories', 'tags'])
             ->withCount(['interactions as likes_count' => function ($query) {
                 $query->where('type', 'liked');
             }])
@@ -292,7 +305,7 @@ class ArticleController extends Controller
             ->whereHas('categories', function ($q) use ($article) {
                 $q->whereIn('categories.id', $article->categories->pluck('id'));
             })
-            ->with('author.user')
+            ->with(['author.user:id,name'])
             ->latest('published_at')
             ->take(4)
             ->get();
@@ -317,6 +330,7 @@ class ArticleController extends Controller
             'tags' => 'required|string',
             'featured_image' => 'nullable|image|mimes:jpeg,png,jpg|max:5120',
             'author' => 'required|string|min:1',
+            'status' => 'sometimes|in:draft,published,archived',
         ]);
 
         $oldValues = $article->toArray();
@@ -386,27 +400,30 @@ class ArticleController extends Controller
 
         // Logging removed as Log model is not available
 
-        return response()->json($article->load('author.user', 'categories', 'tags'));
+        return response()->json($article->load(['author.user:id,name', 'categories', 'tags']));
     }
 
     public function destroy(Article $article)
     {
-        try {
-            // Ensure user is authorized to delete (policy allows only admins)
-            $this->authorize('delete', $article);
+        $this->authorize('delete', $article);
 
+        try {
             $oldValues = $article->toArray();
 
             $article->delete();
 
             return response()->json(['message' => 'Article deleted successfully']);
         } catch (\Exception $e) {
-            return response()->json(['error' => 'Failed to delete article: '.$e->getMessage()], 500);
+            Log::error('Article deletion failed', ['article_id' => $article->id, 'error' => $e->getMessage()]);
+
+            return response()->json(['error' => 'Failed to delete article'], 500);
         }
     }
 
     public function like(Article $article)
     {
+        abort_unless($article->status === 'published', 404);
+
         $existing = ArticleInteraction::where('user_id', Auth::id())
             ->where('article_id', $article->id)
             ->where('type', 'liked')
@@ -451,7 +468,7 @@ class ArticleController extends Controller
             $query->where('user_id', Auth::id())
                 ->where('type', 'liked');
         })
-            ->with('author.user', 'categories', 'tags')
+            ->with(['author.user:id,name', 'categories', 'tags'])
             ->paginate($perPage, ['*'], 'page', $page);
 
         return response()->json($articles);
@@ -467,7 +484,7 @@ class ArticleController extends Controller
             $query->where('user_id', Auth::id())
                 ->where('type', 'shared');
         })
-            ->with('author.user', 'categories', 'tags')
+            ->with(['author.user:id,name', 'categories', 'tags'])
             ->paginate($perPage, ['*'], 'page', $page);
 
         return response()->json($articles);
@@ -480,11 +497,22 @@ class ArticleController extends Controller
             return response()->json(['error' => 'Author not found'], 404);
         }
 
-        $query = Article::where('author_id', $authorId)->with('author.user', 'categories', 'tags');
+        $query = Article::where('author_id', $authorId)
+            ->with(['author.user:id,name', 'categories', 'tags']);
 
-        // Filter by status if provided
-        if ($request->has('status') && $request->status) {
-            $query->where('status', $request->status);
+        $status = $request->query('status', 'published');
+        if (! in_array($status, ['draft', 'published', 'archived'], true)) {
+            return response()->json(['message' => 'Invalid article status'], 422);
+        }
+
+        if ($status !== 'published') {
+            $user = $request->user();
+            $isStaff = $user->isAdmin() || $user->isModerator();
+            $isOwnAuthor = $user->role === User::ROLE_AUTHOR && $user->author?->id === $author->id;
+            if (! $isStaff && ! $isOwnAuthor) {
+                return response()->json(['error' => 'Access denied for unpublished articles'], 403);
+            }
+            $query->where('status', $status);
         } else {
             $query->published();
         }
@@ -498,12 +526,14 @@ class ArticleController extends Controller
         $articles = $query->paginate($perPage, ['*'], 'page', $page);
 
         // Add article count to response
-        $articleCount = Article::where('author_id', $authorId)->count();
+        $articleCount = Article::where('author_id', $authorId)
+            ->where('status', $status)
+            ->count();
 
         return response()->json([
             'articles' => $articles,
             'article_count' => $articleCount,
-            'author' => $author->load('user'),
+            'author' => $author->load(['user:id,name']),
         ]);
     }
 
@@ -515,7 +545,8 @@ class ArticleController extends Controller
             return response()->json(['error' => 'Author not found'], 404);
         }
 
-        $query = Article::where('author_id', $authorId)->with('author.user', 'categories', 'tags');
+        $query = Article::where('author_id', $authorId)
+            ->with(['author.user:id,name', 'categories', 'tags']);
 
         // Enforce published status for public endpoint unequivocally
         $query->published();
@@ -528,12 +559,14 @@ class ArticleController extends Controller
 
         $articles = $query->paginate($perPage, ['*'], 'page', $page);
 
-        $articleCount = Article::where('author_id', $authorId)->count();
+        $articleCount = Article::where('author_id', $authorId)
+            ->where('status', 'published')
+            ->count();
 
         return response()->json([
             'articles' => $articles,
             'article_count' => $articleCount,
-            'author' => $author->load('user'),
+            'author' => $author->load(['user:id,name']),
         ]);
     }
 }
