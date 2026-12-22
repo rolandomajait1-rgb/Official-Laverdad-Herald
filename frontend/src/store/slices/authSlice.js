@@ -1,11 +1,19 @@
 import { createSlice } from '@reduxjs/toolkit';
 
+const readStoredUser = () => {
+  try {
+    return JSON.parse(localStorage.getItem('user') || 'null');
+  } catch {
+    return null;
+  }
+};
+
 const authSlice = createSlice({
   name: 'auth',
   initialState: {
-    user: JSON.parse(localStorage.getItem('user')) || null,
-    token: localStorage.getItem('token') || null,
-    isAuthenticated: !!localStorage.getItem('token'),
+    user: readStoredUser(),
+    token: localStorage.getItem('auth_token') || null,
+    isAuthenticated: !!localStorage.getItem('auth_token'),
   },
   reducers: {
     setCredentials: (state, action) => {
@@ -19,7 +27,7 @@ const authSlice = createSlice({
           localStorage.setItem('user', JSON.stringify(action.payload.user));
         }
         if (action.payload.token) {
-          localStorage.setItem('token', action.payload.token);
+          localStorage.setItem('auth_token', action.payload.token);
         }
       } else {
         console.warn('setCredentials called with invalid payload:', action.payload);
@@ -31,6 +39,10 @@ const authSlice = createSlice({
       state.isAuthenticated = false;
       localStorage.removeItem('user');
       localStorage.removeItem('token');
+      localStorage.removeItem('auth_token');
+      localStorage.removeItem('user_role');
+      localStorage.removeItem('user_email');
+      localStorage.removeItem('user_name');
     },
   },
 });

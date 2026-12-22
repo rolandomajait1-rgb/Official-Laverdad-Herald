@@ -47,10 +47,10 @@ export default function ManageModerators() {
     }
 
     try {
-      await axios.post('/api/admin/moderators', { email });
+      const response = await axios.post('/api/admin/moderators', { email });
       setEmail('');
       fetchModerators();
-      alert('Moderator added successfully!');
+      alert(response.data?.message || 'Moderator added successfully!');
     } catch (error) {
       console.error('Error adding moderator:', error);
       alert(error.response?.data?.message || error.response?.data?.error || 'Failed to add moderator');

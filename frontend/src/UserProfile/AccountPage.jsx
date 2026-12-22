@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Mail, Lock, LogOut, Edit2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { useDispatch } from 'react-redux';
+import { logout } from '../store/slices/authSlice';
 import axios from '../utils/axiosConfig';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
@@ -72,6 +74,7 @@ const AccountPage = () => {
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [passwordData, setPasswordData] = useState({ current_password: '', password: '', password_confirmation: '' });
   const navigate = useNavigate();
+  const dispatch = useDispatch();
 
   useEffect(() => {
     const token = localStorage.getItem('auth_token');
@@ -131,6 +134,7 @@ const AccountPage = () => {
         if (err.response && err.response.status === 401) {
           localStorage.removeItem('auth_token');
           localStorage.removeItem('user_email');
+          dispatch(logout());
           navigate('/login');
           return;
         }
@@ -146,7 +150,7 @@ const AccountPage = () => {
     return () => {
       abortController.abort();
     };
-  }, [navigate]);
+  }, [navigate, dispatch]);
 
   const handleLogout = async () => {
     try {
@@ -156,6 +160,7 @@ const AccountPage = () => {
     } finally {
       localStorage.removeItem('auth_token');
       localStorage.removeItem('user_email');
+      dispatch(logout());
       navigate('/');
     }
   };

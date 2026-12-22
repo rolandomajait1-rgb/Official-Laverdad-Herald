@@ -1,5 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
+import { useDispatch } from 'react-redux';
+import { setCredentials } from '../store/slices/authSlice';
 import axios from "../utils/axiosConfig";
 
 export default function Login() {
@@ -17,6 +19,7 @@ export default function Login() {
   const [isResending, setIsResending] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
+  const dispatch = useDispatch();
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -78,11 +81,13 @@ export default function Login() {
       const response = await axios.post("/api/login", {
         email: formData.email,
         password: formData.password,
+        remember: formData.remember,
       });
 
       // Store token securely
       const token = response.data.token;
       localStorage.setItem("auth_token", token);
+      dispatch(setCredentials({ user: response.data.user, token }));
       localStorage.setItem("user_email", formData.email);
       localStorage.setItem("user_name", response.data.user.name);
 

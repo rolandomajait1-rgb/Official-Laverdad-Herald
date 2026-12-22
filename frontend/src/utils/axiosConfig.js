@@ -33,6 +33,9 @@ axios.interceptors.response.use(
     if (error.response?.status === 401) {
       localStorage.removeItem("auth_token");
       localStorage.removeItem("user_email");
+      localStorage.removeItem("user_name");
+      localStorage.removeItem("user_role");
+      localStorage.removeItem("user");
       window.location.href = "/login";
     }
     return Promise.reject(error);

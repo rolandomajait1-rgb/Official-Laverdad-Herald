@@ -105,7 +105,7 @@ function AnimatedRoutes() {
         <Route
           path="/admin"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute allowedRoles={['admin', 'moderator']}>
               <motion.div
                 initial="initial"
                 animate="in"
@@ -121,7 +121,7 @@ function AnimatedRoutes() {
         <Route
           path="/moderator"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute allowedRoles={['admin', 'moderator']}>
               <motion.div
                 initial="initial"
                 animate="in"
@@ -137,7 +137,7 @@ function AnimatedRoutes() {
         <Route
           path="/open-admin-dashboard"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute allowedRoles={['admin', 'moderator']}>
               <motion.div
                 initial="initial"
                 animate="in"
@@ -153,7 +153,7 @@ function AnimatedRoutes() {
         <Route
           path="/admin/statistics"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute allowedRoles={['admin', 'moderator']}>
               <motion.div
                 initial="initial"
                 animate="in"
@@ -169,7 +169,7 @@ function AnimatedRoutes() {
         <Route
           path="/admin/create-article"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute allowedRoles={['admin', 'moderator']}>
               <motion.div
                 initial="initial"
                 animate="in"
@@ -185,7 +185,7 @@ function AnimatedRoutes() {
         <Route
           path="/admin/draft-articles"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute allowedRoles={['admin', 'moderator']}>
               <motion.div
                 initial="initial"
                 animate="in"
@@ -201,7 +201,7 @@ function AnimatedRoutes() {
         <Route
           path="/admin/manage-moderators"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute allowedRoles={['admin']}>
               <motion.div
                 initial="initial"
                 animate="in"
@@ -217,7 +217,7 @@ function AnimatedRoutes() {
         <Route
           path="/admin/audit-trail"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute allowedRoles={['admin', 'moderator']}>
               <motion.div
                 initial="initial"
                 animate="in"
@@ -233,7 +233,7 @@ function AnimatedRoutes() {
         <Route
           path="/admin/edit-article/:id"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute allowedRoles={['admin', 'moderator', 'author']}>
               <motion.div
                 initial="initial"
                 animate="in"
@@ -561,7 +561,7 @@ function AnimatedRoutes() {
         <Route
           path="/edit-article/:id"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute allowedRoles={['admin', 'moderator', 'author']}>
               <motion.div
                 initial="initial"
                 animate="in"
